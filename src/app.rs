@@ -402,6 +402,9 @@ impl App {
                         self.running = false;
                         stay_in_settings_menu = false;
                     }
+                    if !self.adapter.is_powered || !self.adapter.device.is_enabled {
+                        stay_in_settings_menu = false;
+                    }
                     if !self.running {
                         stay_in_settings_menu = false;
                     }
@@ -424,6 +427,10 @@ impl App {
     ) -> Result<bool> {
         match option {
             SettingsMenuOptions::Back => Ok(false),
+            SettingsMenuOptions::PowerOffAdapter => {
+                self.perform_power_off_adapter().await?;
+                Ok(false)
+            }
             SettingsMenuOptions::DisableDevice => {
                 self.perform_device_disable().await?;
                 Ok(false)
@@ -463,7 +470,6 @@ impl App {
             debug!("{}", t!("notifications.app.adapter_menu_exited"));
             self.running = false;
         }
-
         Ok(())
     }
 
@@ -476,6 +482,18 @@ impl App {
     ) -> Result<()> {
         if let Some(option) = menu.prompt_enable_device(menu_command, icon_type, spaces) {
             match option {
+                DeviceMenuOptions::PowerOffAdapter => {
+                    self.adapter.power_off().await?;
+                    self.reset(self.current_mode).await?;
+                    info!("{}", t!("notifications.app.adapter_powered_off"));
+                    try_send_notification!(
+                        self.notification_manager,
+                        None,
+                        Some(t!("notifications.app.adapter_powered_off").to_string()),
+                        Some("power_off_adapter"),
+                        None
+                    );
+                }
                 DeviceMenuOptions::EnableDevice => {
                     self.adapter.device.enable().await?;
                     self.reset(self.current_mode).await?;
@@ -493,7 +511,6 @@ impl App {
             debug!("{}", t!("notifications.app.device_menu_exited"));
             self.running = false;
         }
-
         Ok(())
     }
 
@@ -898,6 +915,21 @@ impl App {
         Ok(())
     }
 
+    async fn perform_power_off_adapter(&mut self) -> Result<()> {
+        self.adapter.power_off().await?;
+
+        let msg = t!("notifications.app.adapter_powered_off").to_string();
+        info!("{msg}");
+        try_send_notification!(
+            self.notification_manager,
+            None,
+            Some(msg),
+            Some("power_off_adapter"),
+            None
+        );
+        Ok(())
+    }
+
     async fn perform_device_disable(&mut self) -> Result<()> {
         self.adapter.device.disable().await?;
 
@@ -910,7 +942,6 @@ impl App {
             Some("disable_device"),
             None
         );
-
         Ok(())
     }
 
